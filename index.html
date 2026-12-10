@@ -346,7 +346,7 @@ button{-webkit-tap-highlight-color:transparent}h1,h2,h3,p,figure{margin:0}
   padding: 8px 14px;
 }
 .tr-option:focus-visible, .tr-primary:focus-visible,
-.tr-link:focus-visible, .tr-reason:focus-visible {
+.tr-link:focus-visible, .tr-record-select:focus-visible, .tr-reason:focus-visible {
   outline: 3px solid #ffe5db;
   outline-offset: 4px;
 }
@@ -500,19 +500,18 @@ button{-webkit-tap-highlight-color:transparent}h1,h2,h3,p,figure{margin:0}
 }
 .tr-final { max-width: 690px; }
 .tr-field-label { display: block; margin: 16px 0 8px; font-weight: 650; }
-.tr-reason {
+.tr-record-select, .tr-reason {
+  box-sizing: border-box;
   display: block;
   width: 100%;
-  min-height: 80px;
   padding: 10px 12px;
-  resize: vertical;
   border: 1px solid #536479;
   border-radius: 8px;
   background: #151f2d;
   color: var(--vf-text);
   font: inherit;
 }
-.tr-reason::placeholder { color: #99a9bb; }
+.tr-reason { min-height: 80px; resize: vertical; }
 .tr-decision-note {
   margin-block: 12px 18px;
   padding: 9px 12px;
@@ -1086,7 +1085,7 @@ function startTrace() {
       clicks: opening.filter(row => row.chosen === target).length
     };
   }
-  game.trace = {target, checkpoint, step: 'decide', first: '', final: '', reason: '', page: 0};
+  game.trace = {target, checkpoint, step: 'decide', first: '', final: '', record: '', reason: '', page: 0};
   phase = 'trace';
   updateView(true);
 }
@@ -1227,21 +1226,47 @@ function traceEvidence() {
     <div class="tr-records${checkpoint ? ' tr-timeline' : ''}">${columns}${rows}</div>${pagination}
     <div class="tr-footer-actions">${traceNextButton('reflect', ['回到我的决定', 'Revisit my decision'])}</div>`;
 }
+function traceObservationRecords() {
+  const {target, checkpoint} = game.trace;
+  const first = game.rounds[0];
+  function record(label, seen, clicks) {
+    return label + ' · ' + traceStat(seen, 'seen') + ' · ' + traceStat(clicks, 'clicks');
+  }
+  if (checkpoint) {
+    return {
+      opening: record(tx(`第一轮 · 前 ${checkpoint.through} 位观众`, `Round 1 · First ${checkpoint.through} viewers`), checkpoint.seen, checkpoint.clicks),
+      end: record(tx('第一轮结束', 'End of round 1'), first.seen[target], first.clicks[target])
+    };
+  }
+  const second = game.rounds[1];
+  return {
+    first: record(tx('第一轮', 'Round 1'), first.seen[target], first.clicks[target]),
+    second: record(tx('第二轮', 'Round 2'), second.seen[target], second.clicks[target])
+  };
+}
+function reflectionComplete() {
+  const {final, record, reason} = game.trace;
+  return Object.hasOwn(traceChoices, final) && Object.hasOwn(traceObservationRecords(), record) && /\p{L}/u.test(reason);
+}
 function traceReflection() {
   const trace = game.trace;
   const checkpoint = trace.checkpoint;
   const question = checkpoint ? tx(`如果回到第 ${checkpoint.through} 位观众选完时，你会怎样决定？`, `Back at viewer ${checkpoint.through}, what would you decide now?`)
     : tx('看过首页记录，还给它推荐位吗？', 'After seeing the feeds, would you give it a slot?');
-  const prompt = !checkpoint ? tx('哪条记录影响了你的决定？（可选）', 'Which detail shaped your decision? (optional)')
-    : game.rounds[0].clicks[trace.target] > 0 ? tx('如果当时就撤下它，后来的观众还有机会点开它吗？（可选）', 'If you had removed it then, could a later viewer have clicked it in the feed? (optional)')
-    : tx('后来有人见过它，但这次都选了别的。这怎样影响你的判断？（可选）', 'Later viewers saw it and chose other videos. How does that affect your decision? (optional)');
+  const records = Object.entries(traceObservationRecords()).map(([key, label]) =>
+    `<option value="${key}" ${key === trace.record ? 'selected' : ''}>${label}</option>`
+  ).join('');
   return `<div class="tr-intro"><h1>${tx('现在，你会怎么选？', 'What would you choose now?')}</h1></div>
     ${traceSubject()}<div class="tr-final"><div class="tr-question">
       <h2 id="tr-question-heading">${question}</h2>
       ${traceOptions('final')}
-      <label class="tr-field-label" for="tr-reason">${prompt}</label>
-      <textarea class="tr-reason" id="tr-reason" rows="2">${escapeMarkup(trace.reason)}</textarea>
-      <div class="tr-footer-actions">${traceNextButton('finish', ['完成反思', 'Finish reflection'], !!trace.final)}
+      <label class="tr-field-label" for="tr-record">${tx('选一条展示记录作为依据。', 'Choose one exposure record as evidence.')}</label>
+      <select class="tr-record-select" id="tr-record" required>
+        <option value="">${tx('选择记录', 'Select a record')}</option>${records}
+      </select>
+      <label class="tr-field-label" for="tr-reason">${tx('结合这条记录，用一句话解释你为什么保留或改变初次决定。', 'Explain in one sentence why this record led you to keep or change your first decision.')}</label>
+      <textarea class="tr-reason" id="tr-reason" rows="2" required>${escapeMarkup(trace.reason)}</textarea>
+      <div class="tr-footer-actions">${traceNextButton('finish', ['完成反思', 'Finish reflection'], reflectionComplete())}
         <button type="button" class="tr-link" data-action="trace-back">${tx('再看一次首页记录', 'Look at the feeds again')}</button></div>
     </div></div>`;
 }
@@ -1253,13 +1278,14 @@ function traceMarkup() {
     <div class="tr-main">${body}</div></section>`;
 }
 function traceReviewSummary() {
-  const {target, first, final, reason, checkpoint} = game.trace;
+  const {target, first, final, reason, record, checkpoint} = game.trace;
   const stats = checkpoint ? checkpointComparison() : '<ul>' + game.rounds.map((round, i) => `<li><span>${tx('第 ' + (i + 1) + ' 轮', 'Round ' + (i + 1))}</span> ${traceStat(round.seen[target], 'seen')} · ${traceStat(round.clicks[target], 'clicks')}</li>`).join('') + '</ul>';
   return `<section class="rv-panel tr-summary"><div class="tr-subject"><img src="${art[target]}" alt=""><div>
     <strong>${escapeMarkup(nameOf(target))}</strong><span>${tx('你追踪的视频', 'Your tracked video')}</span></div></div>
     ${stats}<p><strong>${tx('初次决定', 'First decision')}</strong> · ${tx(...traceChoices[first])}</p>
     <p><strong>${tx('看过记录后', 'After seeing the feeds')}</strong> · ${tx(...traceChoices[final])}</p>
-    ${reason.trim() ? `<p class="tr-summary-note">${escapeMarkup(reason.trim())}</p>` : ''}${trackedViewerHistory(true)}</section>`;
+    <p><strong>${tx('所选记录', 'Evidence selected')}</strong> · ${traceObservationRecords()[record]}</p>
+    <p class="tr-summary-note"><strong>${tx('判断理由', 'Your reasoning')}</strong> · ${escapeMarkup(reason.trim())}</p>${trackedViewerHistory(true)}</section>`;
 }
 function handleTraceClick(button) {
   const trace = game.trace;
@@ -1267,7 +1293,7 @@ function handleTraceClick(button) {
   if (field && Object.hasOwn(traceChoices, button.dataset[field])) {
     trace[field] = button.dataset[field];
     app.querySelectorAll('.tr-option').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
-    app.querySelector('.tr-primary').disabled = false;
+    app.querySelector('.tr-primary').disabled = field === 'final' && !reflectionComplete();
     return;
   }
   const action = button.dataset.action;
@@ -1282,7 +1308,7 @@ function handleTraceClick(button) {
   if (trace.step === 'decide' && action === 'trace-reveal' && trace.first) trace.step = 'evidence';
   else if (trace.step === 'evidence' && action === 'trace-reflect') trace.step = 'reflect';
   else if (trace.step === 'reflect' && action === 'trace-back') trace.step = 'evidence';
-  else if (trace.step === 'reflect' && action === 'trace-finish' && trace.final) phase = 'review';
+  else if (trace.step === 'reflect' && action === 'trace-finish' && reflectionComplete()) phase = 'review';
   else return;
   updateView(true);
 }
@@ -1602,7 +1628,11 @@ app.addEventListener('submit',event=>{
   if(event.target.id==='setupForm'){event.preventDefault();startGame()}
 });
 app.addEventListener('input',event=>{
-  if(phase==='trace' && event.target.id==='tr-reason') game.trace.reason=event.target.value;
+  if (phase === 'trace' && game.trace.step === 'reflect') {
+    if (event.target.id === 'tr-reason') game.trace.reason = event.target.value;
+    if (event.target.id === 'tr-record') game.trace.record = event.target.value;
+    app.querySelector('[data-action="trace-finish"]').disabled = !reflectionComplete();
+  }
   if(event.target.id==='playerCount'){event.target.setCustomValidity('');const err=document.getElementById('setupError');if(err)err.textContent=''}
 });
 app.addEventListener('click',event=>{
