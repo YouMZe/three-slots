@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>谁会被看见？ · Who Gets Seen?</title><style>:root{
+<title>Who Gets Seen?</title><style>:root{
   color-scheme:dark;
   --vf-bg:#111927;--vf-panel:#192331;--vf-text:#f8f8fa;--vf-muted:#b3bdcb;
   --vf-line:#323d4d;--vf-coral:#ff806c;--vf-font:Inter,"Segoe UI","Microsoft YaHei","PingFang SC",Arial,sans-serif;
@@ -838,7 +838,7 @@ function entryMarkup(screen, lang) {
       <figcaption><strong lang="zh-CN">${works[id].zh}</strong><span lang="en">${works[id].en}</span></figcaption>
     </figure>`).join('');
     return shell(`<div class="es-language">
-      <div class="es-intro"><div><h1><span lang="zh-CN">谁会被看见？</span> <span lang="en">Who Gets Seen?</span></h1><p><span lang="zh-CN">像平时一样，看看哪条视频会让你停一下。</span><br><span lang="en">What would make you pause for a moment?</span></p></div>
+      <div class="es-intro"><div><h1 lang="en">Who Gets Seen?</h1><p><span lang="zh-CN">像平时一样，看看哪条视频会让你停一下。</span><br><span lang="en">What would make you pause for a moment?</span></p></div>
       <div class="es-language-panel"><p><span lang="zh-CN">选择语言</span><span lang="en"> / Choose a language</span></p><div class="es-language-choices">
       <button class="es-lang" type="button" data-lang="zh" lang="zh-CN">中文 <i aria-hidden="true">→</i></button><button class="es-lang" type="button" data-lang="en" lang="en">English <i aria-hidden="true">→</i></button></div></div></div>
       <section class="es-preview" aria-label="首页预览 / Feed preview"><h2><span lang="zh-CN">首页预览</span><small lang="en">Feed preview</small></h2><div class="es-shelf">${preview}</div></section>
@@ -1298,7 +1298,7 @@ function feedIcon(shape){
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${paths[shape]}</svg>`;
 }
 function feedBrand(){
-  return `<span class="vf-brand"><span class="ts-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>${tx('谁会被看见？','Who Gets Seen?')}</span>`;
+  return `<span class="vf-brand"><span class="ts-brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>${phase==='language'?'Who Gets Seen?':tx('谁会被看见？','Who Gets Seen?')}</span>`;
 }
 function feedHeader(transition=false){
   return `<header class="vf-header"><div class="vf-container vf-header-inner">${feedBrand()}
@@ -1462,7 +1462,7 @@ function startInterlude(){
 
 function updateView(focusHeading=false){
   document.documentElement.lang=phase==='language'?'zh-CN':language==='zh'?'zh-CN':'en';
-  document.title=phase==='language'?'谁会被看见？ · Who Gets Seen?':tx('谁会被看见？','Who Gets Seen?');
+  document.title=phase==='language'?'Who Gets Seen?':tx('谁会被看见？','Who Gets Seen?');
   app.dataset.screen=phase;
   const top=window.scrollY;
   if(phase==='play')app.innerHTML=playMarkup();
