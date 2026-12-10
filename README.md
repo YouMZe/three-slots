@@ -1,2 +1,2 @@
-# three-slots
-刚好刷到 · Three Slots — a bilingual classroom game about video recommendations.
+# 谁会被看见？ · Who Gets Seen?
+A bilingual classroom game about video recommendations.
