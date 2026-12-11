@@ -924,6 +924,30 @@ function letterMemoryMarkup(game, lang) {
   return '';
 }
 
+// Use the feeds actually recorded for each viewer. Keep an absent title distinct from a late debut.
+function firstAppearanceObservation(pool, rounds) {
+  const rows = pool.map(id => {
+    const stats = rounds.map(round => {
+      let first = null, count = 0;
+      for (const row of round.log) {
+        if (!row.shown.includes(id)) continue;
+        if (first === null) first = row.player;
+        count++;
+      }
+      return {first, count};
+    });
+    return {id, a:stats[0], b:stats[1]};
+  });
+  // Equal totals hide shifts in timing. Within each group choose the largest shift.
+  const shifts = rows.filter(({a,b}) => a.first !== null && b.first !== null && a.first !== b.first)
+    .sort((x,y) => Number(y.a.count === y.b.count) - Number(x.a.count === x.b.count)
+      || Math.abs(y.a.first-y.b.first) - Math.abs(x.a.first-x.b.first));
+  if (shifts.length) return {kind:'shift', ...shifts[0]};
+  const oneRound = rows.find(({a,b}) => (a.first === null) !== (b.first === null));
+  if (oneRound) return {kind:'one-round', ...oneRound};
+  return {kind: rows.some(({a}) => a.first !== null) ? 'same' : 'none'};
+}
+
 function reviewMarkup(game, lang) {
   const en = lang === 'en';
   const say = (zh, english) => en ? english : zh;
@@ -950,6 +974,27 @@ function reviewMarkup(game, lang) {
   const icon = name => `<svg class="rv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${shapes[name]}</svg>`;
   const metricTile = (symbol, label, value, note) =>
     `<div class="rv-tile"><div class="rv-tile-label">${icon(symbol)}<span>${label}</span></div><strong>${value}</strong><small>${note}</small></div>`;
+  function firstAppearanceMarkup() {
+    const result = firstAppearanceObservation(pool, game.rounds);
+    if (result.kind === 'none') return '';
+    const {id,a,b} = result;
+    let note;
+    if (result.kind === 'shift') {
+      const counts = a.count === b.count
+        ? say(`${named(id)}在两轮中都展示了 ${a.count} 次。`, `${named(id)} appeared ${a.count === 1 ? 'once' : a.count + ' times'} in each round. `)
+        : say(`${named(id)}第一轮展示了 ${a.count} 次，第二轮展示了 ${b.count} 次。`, `${named(id)} received ${a.count} ${a.count === 1 ? 'impression' : 'impressions'} in round one and ${b.count} in round two. `);
+      note = counts + say(`第一轮最先看到它的是第 ${a.first} 位观众，第二轮是第 ${b.first} 位。`,
+        `It first reached viewer ${a.first} in round one and viewer ${b.first} in round two.`);
+    } else if (result.kind === 'one-round') {
+      note = a.first === null
+        ? say(`${named(id)}第一轮没有展示。第二轮，第 ${b.first} 位观众最先看到它。`, `${named(id)} did not appear in round one. It first reached viewer ${b.first} in round two.`)
+        : say(`${named(id)}第一轮最先出现在第 ${a.first} 位观众的首页，第二轮没有展示。`, `${named(id)} first reached viewer ${a.first} in round one. It did not appear in round two.`);
+    } else {
+      note = say('本局中，每条获得过展示的视频，在两轮中都是同一位观众最先看到的。',
+        'For every video shown in this game, the same viewer saw it first in both rounds.');
+    }
+    return `<section class="rv-panel" aria-labelledby="rv-first-appearance"><h2 id="rv-first-appearance">${icon('history')}${say('谁最先看到它？','Who saw it first?')}</h2><p class="rv-lead">${note}</p></section>`;
+  }
   const legend = `<div class="rv-legend">${policies.map((name, i)=>`<span><i class="rv-marker rv-color-${i}"></i>${name}</span>`).join('')}</div>`;
   function chart(metric) {
     const max = Math.max(1,...game.rounds.flatMap(r => pool.map(id=>total(r,metric,id))));
@@ -1023,13 +1068,14 @@ function reviewMarkup(game, lang) {
   return `<article class="rv" aria-labelledby="review-title">
     <header class="rv-head"><div><h1 id="review-title">${say('推荐效果复盘','Feed insights')}</h1><p>${say('比较同一组视频在两种推荐规则下得到的展示和点击。','Compare impressions and clicks for the same six videos under both ranking rules.')}</p></div></header>
     ${game.trace ? traceReviewSummary() : ''}
+    ${firstAppearanceMarkup()}
+    ${popularityReplayMarkup(game, lang)}
     <details class="tr-report" data-report><summary>${say('查看全组图表与逐人记录','Explore all charts and viewer records')}</summary>
     <div class="rv-kpis">
       ${metricTile('group',say('参与观众','Viewers'),game.players,say('每人每轮点击一次','One click per viewer per round'))}
       ${metricTile('eye',say('登上首页的视频','Videos shown'),arrows(countWorks(popular,'seen'),countWorks(discovery,'seen')),say('第一轮 → 第二轮，共 '+pool.length+' 个视频','Round 1 → round 2, out of '+pool.length))}
       ${metricTile('pick',say('被点击的视频','Videos clicked'),arrows(countWorks(popular,'clicks'),countWorks(discovery,'clicks')),say('至少被点击一次','Received at least one click'))}
     </div>
-    ${popularityReplayMarkup(game, lang)}
     ${nextFeedExample()}
     <section class="rv-panel" aria-labelledby="rv-plot-title"><h2 id="rv-plot-title">${icon('chart')}${say('各视频的展示与点击','Video performance')}</h2>
       <fieldset class="rv-switch"><legend class="rv-sr">${say('选择对比指标','Choose a comparison metric')}</legend>
